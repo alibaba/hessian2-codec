@@ -301,4 +301,65 @@ TEST_F(ObjectCodecTest, encode) {
   }
 }
 
+TEST_F(ObjectCodecTest, NestingLimit) {
+  // Returns 'depth' values that contain each other. The innermost one is null.
+  auto nested = [](const std::string &begin, const std::string &end,
+                   size_t depth) {
+    std::string data;
+    for (size_t i = 1; i < depth; i++) {
+      data += begin;
+    }
+    data += 'N';
+    for (size_t i = 1; i < depth; i++) {
+      data += end;
+    }
+    return data;
+  };
+
+  const std::vector<std::pair<std::string, std::string>> containers = {
+      {"\x57", "Z"},      // untyped list, variable length
+      {"\x79", ""},       // untyped list with one value
+      {"\x71\x01t", ""},  // typed list with one value
+      {"HN", "Z"},        // untyped map, nested value
+      {"H", "NZ"},        // untyped map, nested key
+      {"M\x01tN", "Z"},   // typed map, nested value
+  };
+  for (const auto &container : containers) {
+    std::string data =
+        nested(container.first, container.second, Decoder::kMaxNestingDepth);
+    {
+      Hessian2::Decoder decoder(data);
+      EXPECT_NE(nullptr, decoder.decode<Object>());
+      EXPECT_EQ(data.size(), decoder.offset());
+    }
+    decodeFail<Object>(nested(container.first, container.second,
+                              Decoder::kMaxNestingDepth + 1));
+    decodeFail<Object>(nested(container.first, container.second, 1000000));
+  }
+
+  // An instance of a class with one field.
+  const std::string definition =
+      "C\x01t\x91\x01"
+      "f";
+  decodeFail<Object>(definition + nested("\x60", "", 1000000));
+  // Class definitions without an instance.
+  std::string definitions;
+  for (int i = 0; i < 100000; i++) {
+    definitions += definition;
+  }
+  decodeFail<Object>(definitions + "N");
+
+  // The depth is released after each value.
+  std::string siblings = "\x57";
+  for (uint32_t i = 0; i < 2 * Decoder::kMaxNestingDepth; i++) {
+    siblings += "\x79N";
+  }
+  siblings += "Z";
+  Hessian2::Decoder decoder(siblings);
+  auto output = decoder.decode<Object>();
+  ASSERT_NE(nullptr, output);
+  EXPECT_EQ(2 * Decoder::kMaxNestingDepth,
+            output->toUntypedList().value().get().size());
+}
+
 }  // namespace Hessian2

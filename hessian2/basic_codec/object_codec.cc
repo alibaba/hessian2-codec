@@ -69,6 +69,17 @@ xf0 - xff    # two-octet compact long (-x800 to x7ff, xf8 is 0)
 
 template <>
 std::unique_ptr<Object> Decoder::decode() {
+  if (nesting_depth_ >= kMaxNestingDepth) {
+    return nullptr;
+  }
+
+  nesting_depth_++;
+  auto result = decodeObject();
+  nesting_depth_--;
+  return result;
+}
+
+std::unique_ptr<Object> Decoder::decodeObject() {
   auto ret = reader_->peek<uint8_t>();
   if (!ret.first) {
     return nullptr;

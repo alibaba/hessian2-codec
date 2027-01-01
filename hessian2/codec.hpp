@@ -53,6 +53,10 @@ class Decoder {
     UNEXPECTED_TYPE,
   };
 
+  // Lists, maps and class instances are decoded recursively. The depth is
+  // limited because the input could exhaust the stack otherwise.
+  static constexpr uint32_t kMaxNestingDepth = 1000;
+
   // Use default StringReader implement
   Decoder(absl::string_view input)
       : reader_(std::make_unique<StringReader>(input)) {}
@@ -89,8 +93,11 @@ class Decoder {
   std::vector<Object*> values_ref_;
   ErrorCode error_code_{ErrorCode::NO_DECODE_ERROR};
   int error_pos_{0};
+  uint32_t nesting_depth_{0};
 
  private:
+  std::unique_ptr<Object> decodeObject();
+
   std::string errorCodeToString() const {
     switch (error_code_) {
       case ErrorCode::NO_DECODE_ERROR:
