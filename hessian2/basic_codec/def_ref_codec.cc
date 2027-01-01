@@ -21,12 +21,12 @@ std::unique_ptr<Object::Definition> Decoder::decode() {
       return nullptr;
     }
     auto field_len = decode<int32_t>();
-    if (!field_len) {
+    if (!field_len || *field_len < 0) {
       return nullptr;
     }
     def->type_ = *type_name;
-    def->field_names_.reserve(*field_len);
 
+    // Grow only for decoded names, not the untrusted declared field count.
     for (int i = 0; i < *field_len; i++) {
       auto field_name = decode<std::string>();
       if (!field_name) {
